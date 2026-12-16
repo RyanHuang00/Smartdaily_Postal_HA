@@ -3,7 +3,8 @@
 > **這是 [`andyching168/Smartdaily_Postal_HA`](https://github.com/andyching168/Smartdaily_Postal_HA) 的個人 fork**，原作所有功能 + 文件保留不動。本 fork 多出下列能力：
 >
 > - **`sensor.bao_guo_li_shi`**：暴露 `coordinator.data["all_packages"]` 為 attribute（最近 30 筆含已領 + 未領 + 本機照片路徑）。
-> - **照片自動歸檔**：每次 poll 把新 `postal_img` 下載到 `/config/www/packages/<pd_id>.jpg`，永久保存（規避上游 GCS signed URL 15 分鐘過期）。
+> - **照片自動歸檔**：每次 poll 把新 `postal_img` 下載到 `/config/smartdaily_package_photos/<pd_id>.jpg`，永久保存（規避上游 GCS signed URL 15 分鐘過期）。
+> - **照片需登入才看得到（0.9.0 起）**：照片含託運單姓名地址，不放在會被 `/local/` 公開的 `/config/www`。`photo_local` 屬性是 `/api/smartdaily_postal_ha/photo/<pd_id>.jpg`，需要 HA 登入；Lovelace 的 `<img>` 請先用 WebSocket `auth/sign_path` 取得簽章網址。升級時會把舊的 `/config/www/packages/` 照片搬過去（只搬不刪），並把舊路徑換成指向新資料夾的相對連結，讓依路徑讀檔的程式（例如 LINE 照片代理 add-on）照常運作；HA 的 `/local/` 不會跟著連結走出 www，所以舊網址會回 404。
 > - **新事件 `smartdaily_postal_ha_new_package`**：每當 poll 偵測到新 `pd_id` 即 fire，event payload 為完整 package dict。
 > - **新事件 `smartdaily_postal_ha_package_picked_up`**：每當 `p_status` 從 `1` 轉 `2` 即 fire，event payload 含 `previous_status`、`new_status`。
 > - **新事件 `smartdaily_postal_ha_new_collection`**：同一輪 poll 會以 best-effort 方式查詢寄放物；新增且未領取的項目會 fire，payload 保留 API 欄位並加入 `collection_id`、`uncollected_count`。寄放物 API 失敗不影響包裹感測器更新。
