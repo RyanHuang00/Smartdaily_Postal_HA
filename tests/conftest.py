@@ -81,6 +81,20 @@ class CoordinatorEntity:
         self.hass = getattr(coordinator, "hass", None)
 
 
+components = _install_module("homeassistant.components")
+http = _install_module("homeassistant.components.http")
+
+
+class HomeAssistantView:
+    """Stand-in for HA's view base: the real one checks auth before calling get()."""
+
+    url = None
+    name = None
+    requires_auth = True
+
+
+http.HomeAssistantView = HomeAssistantView
+
 update_coordinator.CoordinatorEntity = CoordinatorEntity
 update_coordinator.DataUpdateCoordinator = DataUpdateCoordinator
 update_coordinator.UpdateFailed = UpdateFailed

@@ -18,6 +18,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .photo_archive import archive_photos
+from .photo_view import photo_url
 
 DOMAIN = "smartdaily_postal_ha"
 SCAN_INTERVAL = timedelta(minutes=5)
@@ -699,9 +700,10 @@ class PackageHistorySensor(CoordinatorEntity, Entity):
     """Exposes the full package history (claimed + unclaimed) as a single sensor.
 
     Adds what the upstream integration already collects but never surfaces:
-    coordinator.data["all_packages"]. Each entry is enriched with a local photo
-    path under /local/packages/<pd_id>.jpg so Lovelace can render thumbnails
-    that survive the upstream URL expiry.
+    coordinator.data["all_packages"]. Each entry is enriched with the path of
+    its archived photo (/api/smartdaily_postal_ha/photo/<pd_id>.jpg, login
+    required) so Lovelace can render thumbnails that survive the upstream URL
+    expiry.
     """
 
     def __init__(self, coordinator, device_id, com_id):
@@ -774,7 +776,7 @@ class PackageHistorySensor(CoordinatorEntity, Entity):
             "type": pkg.get("postal_typeText"),
             "note": pkg.get("p_note"),
             "status": "已取件" if pkg.get("p_status") == 2 else "未領取",
-            "photo_local": f"/local/packages/{pd_id}.jpg" if pd_id else None,
+            "photo_local": photo_url(pd_id) if pd_id else None,
             "photo_remote": pkg.get("postal_img"),
         }
 

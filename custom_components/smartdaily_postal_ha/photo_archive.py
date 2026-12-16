@@ -1,9 +1,12 @@
-"""Download package photos to local /config/www/packages/ for permanent archival.
+"""Download package photos to a private folder for permanent archival.
 
 The upstream Smartdaily API returns Google Cloud Storage signed URLs that expire
 after ~15 minutes. Once a package is removed from the API list, its photo is lost.
-This module saves a local copy on first sight so historical photos remain viewable
-via /local/packages/<pd_id>.jpg.
+This module saves a local copy on first sight so historical photos remain viewable.
+
+Photos (parcel labels: names, addresses) live in /config/smartdaily_package_photos,
+outside /config/www, so Home Assistant never serves them without a login. The
+dashboard reads them through the login-protected view in photo_view.py.
 """
 
 import asyncio
@@ -19,7 +22,10 @@ from PIL import Image
 
 _LOGGER = logging.getLogger(__name__)
 
-PHOTO_DIR = "/config/www/packages"
+PRIVATE_DIR_NAME = "smartdaily_package_photos"
+PHOTO_DIR = os.path.join("/config", PRIVATE_DIR_NAME)
+# Before 0.9.0 photos lived here, served to anyone at /local/packages/<pd_id>.jpg.
+LEGACY_PUBLIC_DIR = os.path.join("www", "packages")
 DOWNLOAD_TIMEOUT = 15  # seconds per photo
 # Smartdaily IDs are opaque. Restrict only path-unsafe or implausibly short/long
 # values; the service has already used both hexadecimal and base-36 suffixes.
@@ -82,6 +88,48 @@ async def _download_one(session: aiohttp.ClientSession, url: str, path: str, pd_
 
 def _ensure_dir() -> None:
     os.makedirs(PHOTO_DIR, exist_ok=True)
+
+
+def migrate_public_archive(config_dir: str, symlink=os.symlink, islink=os.path.islink) -> dict:
+    """Move photos out of www/packages, then leave a link there for older readers.
+
+    Runs in the executor at setup. Files are moved (never deleted) with os.replace
+    on the same filesystem; a file that already exists privately is left where it
+    is. Only when www/packages is empty does it become a relative symlink to the
+    private folder, so path-based readers (the LINE photo proxy add-on) keep
+    working while Home Assistant's /local route refuses files that resolve outside
+    www. Idempotent; a host that cannot create links still gets the move.
+    """
+    private = os.path.join(config_dir, PRIVATE_DIR_NAME)
+    legacy = os.path.join(config_dir, LEGACY_PUBLIC_DIR)
+    result = {"moved": 0, "kept": [], "linked": False}
+    os.makedirs(private, exist_ok=True)
+    if islink(legacy):
+        return result
+    if os.path.isdir(legacy):
+        for name in sorted(os.listdir(legacy)):
+            source = os.path.join(legacy, name)
+            target = os.path.join(private, name)
+            if not os.path.isfile(source) or os.path.lexists(target):
+                result["kept"].append(name)
+                continue
+            os.replace(source, target)
+            result["moved"] += 1
+        if result["kept"]:
+            _LOGGER.warning(
+                "Left %d item(s) in %s (already present privately or not a file): %s",
+                len(result["kept"]), legacy, ", ".join(result["kept"]),
+            )
+            return result
+        os.rmdir(legacy)
+    elif os.path.lexists(legacy) or not os.path.isdir(os.path.dirname(legacy)):
+        return result
+    try:
+        symlink(os.path.join("..", PRIVATE_DIR_NAME), legacy, target_is_directory=True)
+        result["linked"] = True
+    except OSError as exc:
+        _LOGGER.warning("Could not link %s to the private photo folder: %s", legacy, exc)
+    return result
 
 
 def _verify_image_bytes(data: bytes) -> None:
